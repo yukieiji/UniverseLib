@@ -53,8 +53,8 @@ public class AssetBundle : UnityEngine.Object
         IntPtr? ptr;
         if (ICallManager.TryGetICallUnreliable<d_LoadFromFile_Injected>(
                 out var iCall,
-                "UnityEngine.AssetBundle::LoadFromFile_Internal_Injecte",
-                "UnityEngine.AssetBundle::LoadFromFile_Injecte"))
+                "UnityEngine.AssetBundle::LoadFromFile_Internal_Injected",
+                "UnityEngine.AssetBundle::LoadFromFile_Injected"))
         {
             IntPtr gcHandle = ManagedSpanWrapper.Invoke(path, span => iCall!.Invoke(ref span, crc, offset));
             ptr = (gcHandle != IntPtr.Zero) ? gcHandle.GetTargetPtr() : null;
