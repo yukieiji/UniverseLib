@@ -176,6 +176,17 @@ public static class UniversalUI
 
     internal static AssetBundle UIBundle;
 
+    private static Font GetFallbackFont()
+    {
+        Font font = null;
+        try { font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch { }
+        if (font == null)
+        {
+            try { font = Resources.GetBuiltinResource<Font>("Arial.ttf"); } catch { }
+        }
+        return font;
+    }
+
     private static void LoadBundle()
     {
         SetupAssetBundlePatches();
@@ -188,8 +199,10 @@ public static class UniversalUI
             string[] split = version.Split('.');
 
             if (!(
+                    split.Length >= 3 &&
                     int.TryParse(split[0], out int major) &&
                     int.TryParse(split[1], out int minor) &&
+                    split[2].Length > 0 &&
                     int.TryParse(split[2][0].ToString(), out int build)
                 ))
             {
@@ -200,8 +213,8 @@ public static class UniversalUI
 
             var bundle = new Version(major, minor, build) switch
             {
-                { Major: > 5 } => "modern", // 2017 or newer
-                { Major: 5, Minor: >= 6  } => "legacy.5.6", // 5.6.X
+                { Major: > 5 } => "modern", // 2017 or newer (including Unity 6 / 6000.x)
+                { Major: 5, Minor: >= 6 } => "legacy.5.6", // 5.6.X
                 { Major: 5, Minor: > 3 } => "legacy.5.3.4", // 5.5
                 { Major: 5, Minor: 3, Build: >= 4 } => "legacy.5.3.4", // 5.3.4
                 _ => "legacy"  // 5.2.5 to <5.3.4
@@ -210,7 +223,7 @@ public static class UniversalUI
             if (!TryLoadBundle(bundle))
             {
                 Universe.LogWarning($"Could not load UniverseLib UI {bundle} Bundle!");
-                DefaultFont = ConsoleFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                DefaultFont = ConsoleFont = GetFallbackFont();
                 return;
             }
         }
@@ -223,29 +236,46 @@ public static class UniversalUI
         if (UIBundle == null)
         {
             Universe.LogWarning("Could not load the UniverseLib UI Bundle!");
-            DefaultFont = ConsoleFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            DefaultFont = ConsoleFont = GetFallbackFont();
             return;
         }
 
         // Bundle loaded
 
         ConsoleFont = UIBundle.LoadAsset<Font>("CONSOLA");
-        ConsoleFont.hideFlags = HideFlags.HideAndDontSave;
-        UnityEngine.Object.DontDestroyOnLoad(ConsoleFont);
+        if (ConsoleFont != null)
+        {
+            ConsoleFont.hideFlags = HideFlags.HideAndDontSave;
+            UnityEngine.Object.DontDestroyOnLoad(ConsoleFont);
+        }
+        else
+            ConsoleFont = GetFallbackFont();
 
         DefaultFont = UIBundle.LoadAsset<Font>("arial");
-        DefaultFont.hideFlags = HideFlags.HideAndDontSave;
-        UnityEngine.Object.DontDestroyOnLoad(DefaultFont);
+        if (DefaultFont != null)
+        {
+            DefaultFont.hideFlags = HideFlags.HideAndDontSave;
+            UnityEngine.Object.DontDestroyOnLoad(DefaultFont);
+        }
+        else
+            DefaultFont = GetFallbackFont();
 
         BackupShader = UIBundle.LoadAsset<Shader>("DefaultUI");
-        BackupShader.hideFlags = HideFlags.HideAndDontSave;
-        UnityEngine.Object.DontDestroyOnLoad(BackupShader);
+        if (BackupShader != null)
+        {
+            BackupShader.hideFlags = HideFlags.HideAndDontSave;
+            UnityEngine.Object.DontDestroyOnLoad(BackupShader);
+        }
+
         // Fix for games which don't ship with 'UI/Default' shader.
         if (Graphic.defaultGraphicMaterial.shader != null &&
             Graphic.defaultGraphicMaterial.shader.name != "UI/Default")
         {
-            Universe.Log("This game does not ship with the 'UI/Default' shader, using manual Default Shader...");
-            Graphic.defaultGraphicMaterial.shader = BackupShader;
+            if (BackupShader != null)
+            {
+                Universe.Log("This game does not ship with the 'UI/Default' shader, using manual Default Shader...");
+                Graphic.defaultGraphicMaterial.shader = BackupShader;
+            }
         }
         else
             BackupShader = Graphic.defaultGraphicMaterial.shader;
@@ -276,8 +306,9 @@ public static class UniversalUI
             UIBundle = LoadBundle(id);
             return UIBundle != null;
         }
-        catch
+        catch (Exception ex)
         {
+            Universe.LogWarning($"Exception trying to load UniverseLib UI bundle '{id}': {ex}");
             return false;
         }
     }
@@ -323,7 +354,7 @@ public static class UniversalUI
             AssetBundle[] bundles = method.Invoke(null, ArgumentUtility.EmptyArgs) as AssetBundle[];
             foreach (AssetBundle obj in bundles)
             {
-                if (obj.m_CachedPtr == UIBundle.m_CachedPtr)
+                if (UIBundle != null && obj.m_CachedPtr == UIBundle.m_CachedPtr)
                     continue;
 
                 obj.Unload(unloadAllObjects);
